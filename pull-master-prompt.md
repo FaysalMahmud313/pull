@@ -272,7 +272,7 @@ Write this threat model in `SECURITY.md`, with the protection used for each risk
 
 ### Links and network
 - Accept only `http` and `https`. Reject links that contain a user name or password, control characters or excessive length.
-- By default, block links to this PC and to private or local network addresses. Check the resolved address and every redirect in requests the app makes itself. yt-dlp follows redirects itself, so its traffic goes through the network filter below. Document any gap that remains.
+- By default, block links to this PC and to private or local network addresses. Decision for version 1.2: servers on an internet provider's private network are allowed for one download after I agree to a warning. This PC and the home network stay blocked. Ask before every link that is not secure. Check the resolved address and every redirect in requests the app makes itself. yt-dlp follows redirects itself, so its traffic goes through the network filter below. Document any gap that remains.
 - Always verify HTTPS certificates. Never add an option to ignore certificate errors.
 - Warn before downloading a file over plain `http`.
 - Limit the size, time and number of redirects for metadata and thumbnail requests.

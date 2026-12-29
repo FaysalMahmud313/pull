@@ -324,7 +324,7 @@ export class FileEngine implements DownloadEngine {
     signal.throwIfAborted();
     const path = join(job.folder, FILE);
     const record = join(job.folder, RECORD);
-    this.filter.addUser(job.id);
+    this.filter.addUser(job.id, { provider: job.provider });
     let file: FileHandle | null = null;
     try {
       file = await open(path, 'r+').catch(() => null);
@@ -345,7 +345,7 @@ export class FileEngine implements DownloadEngine {
     } catch (error) {
       signal.throwIfAborted();
       if (!this.filter.isRunning) throw new Problem(FILTER_STOPPED);
-      if (error instanceof Refusal) throw refusalProblem(error.reason);
+      if (error instanceof Refusal) throw refusalProblem(error);
       if (error instanceof FetchFailure) throw fetchProblem(error);
       throw error;
     } finally {

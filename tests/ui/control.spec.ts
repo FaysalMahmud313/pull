@@ -317,3 +317,32 @@ test('takes links from Chrome only while allowed, and never starts by itself', a
   await setting(page, 'Chrome button').click();
   await expect.poll(() => existsSync(record)).toBe(false);
 });
+
+test('asks before links that are not secure or private, and stops when told to', async ({ app, page, site }) => {
+  const asked = () => app.evaluate(() => (globalThis as unknown as { asked: { message: string; detail: string; buttons: string[]; defaultId: number; cancelId: number }[] }).asked);
+  const answer = (value: number) => app.evaluate((_electron, wanted) => void Object.assign(globalThis, { answer: wanted }), value);
+  const found = page.getByRole('group', { name: / found$/ });
+  const check = async (link: string) => {
+    await page.getByLabel(FIELD).fill(link);
+    await page.keyboard.press('Enter');
+  };
+  await answer(1);
+  await check(site.link('/report.pdf'));
+  await expect.poll(async () => (await asked()).length).toBe(1);
+  await expect(page.getByRole('button', { name: 'Check link' })).toBeVisible();
+  await expect(found).toHaveCount(0);
+  await check(site.link('/report.pdf').replace('media.test', 'isp.test'));
+  await expect.poll(async () => (await asked()).length).toBe(2);
+  await expect(found).toHaveCount(0);
+  await check(site.link('/report.pdf').replace('media.test', 'inside.test'));
+  await expect(page.getByRole('alert')).toContainText('Pull blocked it');
+  await answer(0);
+  await check(site.link('/report.pdf'));
+  await expect(found).toBeVisible({ timeout: 20_000 });
+  const questions = await asked();
+  expect(questions).toHaveLength(3);
+  expect(questions[0]).toMatchObject({ message: 'This link is not secure. Download anyway?', buttons: ['Continue', 'Cancel'], defaultId: 1, cancelId: 1 });
+  expect(questions[1]!.message).toBe('Download from this private server?');
+  expect(questions[1]!.detail).toContain('isp.test (127.0.0.2) is a private server');
+  expect(questions[1]!.detail).toContain('not encrypted');
+});

@@ -33,9 +33,15 @@ const SPARE_BYTES = 200_000_000;
 const MAX_ATTEMPTS = 40;
 const RETRY_SECONDS = [1, 2, 4, 8, 15, 30];
 
+export interface Risk {
+  insecure: string | null;
+  server: string | null;
+}
+
 interface Checked {
   id: string;
   link: string;
+  provider: boolean;
   title: string;
   extension: string;
   choices: Choice[];
@@ -53,6 +59,7 @@ interface Item {
   attempts: number;
   grewAt: number;
   savedAt: number;
+  server: string | null;
 }
 
 export interface DownloadsOptions {
@@ -68,6 +75,7 @@ export interface DownloadsOptions {
   open(path: string): Promise<string>;
   recycle(path: string): Promise<void>;
   confirmRecycle(name: string): Promise<boolean>;
+  confirmRisk(risk: Risk, signal?: AbortSignal): Promise<boolean>;
   retrySeconds?: readonly number[];
 }
 
@@ -77,7 +85,7 @@ const GONE = 'This download is no longer in the list.';
 
 function toProblem(error: unknown): Problem {
   if (error instanceof Problem) return error;
-  if (error instanceof Refusal) return refusalProblem(error.reason);
+  if (error instanceof Refusal) return refusalProblem(error);
   if (error instanceof FetchFailure) return fetchProblem(error);
   if (error instanceof ToolProblem) {
     return new Problem('A tool that Pull uses is missing or was changed, so Pull stopped. Install Pull again.', { details: error.message });
@@ -132,78 +140,19 @@ export class Downloads {
     const checking = new AbortController();
     this.checking = checking;
     const { signal } = checking;
-    const id = randomUUID();
-    const notes = this.notes(checked.url);
     try {
-      const file = await this.inspect(checked.url, signal);
-      const fileChoice = (quality: QualityId, label: string): Choice => ({
-        id: quality,
-        label,
-        bytes: file?.bytes ?? null,
-        estimated: false,
-        parts: [{ id: 'file', bytes: file?.bytes ?? null }],
-      });
-      const isVideoFile = file !== null && file.type.startsWith('video/') && !isPlaylist(file);
-      const isOtherFile = file !== null && !isVideoFile && !isPlaylist(file) && (file.attachment || !isPage(file));
-
-      if (file && isOtherFile) {
-        const title = cleanText(file.title, 300) || 'Download';
-        if (signal.aborted) return { status: 'cancelled' };
-        if (isReadByWindows(title, file.extension)) {
-          throw new Problem('This is a Windows shortcut or settings file. Windows can act on it without a click, so Pull does not save it.');
-        }
-        const { warning } = judge(file.extension, Buffer.alloc(0));
-        const choices = [fileChoice('file', 'File')];
-        this.checked = { id, link: checked.url, title, extension: file.extension, choices, file };
-        return {
-          status: 'ready',
-          video: {
-            id,
-            title: cleanFileName(title, file.extension),
-            kind: kindOf(file.extension),
-            durationSeconds: null,
-            thumbnail: null,
-            qualities: choices.map(({ id: quality, label, bytes, estimated }) => ({ id: quality, label, bytes, estimated })),
-            notes: warning ? [warning, ...notes] : notes,
-          },
-        };
-      }
-
-      const info = await this.probe(checked.url, signal).catch((error: unknown) => {
-        if (!isVideoFile || signal.aborted) throw error;
-        return {} as Record<string, unknown>;
-      });
-      const duration = typeof info.duration === 'number' && info.duration > 0 && info.duration < 1e7 ? info.duration : null;
-      let choices = findQualities(info.formats, duration);
-      if (info._type === 'playlist') throw new Problem('This link is a list of videos. Paste the link of one video.');
-      if (info.is_live === true) throw new Problem('Live videos cannot be saved yet. Try again when it has ended.');
-      if (file && isVideoFile) {
-        const audio = choices.filter((choice) => choice.id === 'audio');
-        const label = choices.find((choice) => choice.id !== 'audio')?.label ?? 'Original';
-        choices = [fileChoice('best', label), ...audio];
-      }
-      if (choices.length === 0) {
-        throw new Problem(
-          info._has_drm === true ? 'This video is protected, so it cannot be saved.' : 'Pull found no video at this link.',
-        );
-      }
-      const named = typeof info.title === 'string' && !isVideoFile ? info.title : (file?.title ?? '');
-      const title = cleanText(named, 300) || 'Video';
-      const thumbnail = await loadThumbnail(this.options.dialer, info.thumbnail, signal);
+      const risk = await this.riskOf(checked.url);
+      if (risk && !(await this.options.confirmRisk(risk, signal))) return { status: 'cancelled' };
       if (signal.aborted) return { status: 'cancelled' };
-      this.checked = { id, link: checked.url, title, extension: isVideoFile ? file.extension : 'mp4', choices, file: isVideoFile ? file : null };
-      return {
-        status: 'ready',
-        video: {
-          id,
-          title,
-          kind: 'video',
-          durationSeconds: duration,
-          thumbnail,
-          qualities: choices.map(({ id: quality, label, bytes, estimated }) => ({ id: quality, label, bytes, estimated })),
-          notes,
-        },
-      };
+      const provider = Boolean(risk?.server);
+      try {
+        return await this.look(checked.url, provider, signal);
+      } catch (error) {
+        const { server } = toProblem(error);
+        if (provider || !server || signal.aborted) throw error;
+        if (!(await this.options.confirmRisk({ insecure: null, server }, signal)) || signal.aborted) return { status: 'cancelled' };
+        return await this.look(checked.url, true, signal);
+      }
     } catch (error) {
       if (signal.aborted) return { status: 'cancelled' };
       const problem = toProblem(error);
@@ -211,6 +160,81 @@ export class Downloads {
     } finally {
       if (this.checking === checking) this.checking = null;
     }
+  }
+
+  private async look(link: string, provider: boolean, signal: AbortSignal): Promise<LinkResult> {
+    const id = randomUUID();
+    const notes = this.notes();
+    const dialer = this.dialerFor(provider);
+    const file = await this.inspect(dialer, link, signal);
+    const fileChoice = (quality: QualityId, label: string): Choice => ({
+      id: quality,
+      label,
+      bytes: file?.bytes ?? null,
+      estimated: false,
+      parts: [{ id: 'file', bytes: file?.bytes ?? null }],
+    });
+    const isVideoFile = file !== null && file.type.startsWith('video/') && !isPlaylist(file);
+    const isOtherFile = file !== null && !isVideoFile && !isPlaylist(file) && (file.attachment || !isPage(file));
+
+    if (file && isOtherFile) {
+      const title = cleanText(file.title, 300) || 'Download';
+      if (signal.aborted) return { status: 'cancelled' };
+      if (isReadByWindows(title, file.extension)) {
+        throw new Problem('This is a Windows shortcut or settings file. Windows can act on it without a click, so Pull does not save it.');
+      }
+      const { warning } = judge(file.extension, Buffer.alloc(0));
+      const choices = [fileChoice('file', 'File')];
+      this.checked = { id, link, provider, title, extension: file.extension, choices, file };
+      return {
+        status: 'ready',
+        video: {
+          id,
+          title: cleanFileName(title, file.extension),
+          kind: kindOf(file.extension),
+          durationSeconds: null,
+          thumbnail: null,
+          qualities: choices.map(({ id: quality, label, bytes, estimated }) => ({ id: quality, label, bytes, estimated })),
+          notes: warning ? [warning, ...notes] : notes,
+        },
+      };
+    }
+
+    const info = await this.probe(link, provider, signal).catch((error: unknown) => {
+      if (!isVideoFile || signal.aborted || toProblem(error).server) throw error;
+      return {} as Record<string, unknown>;
+    });
+    const duration = typeof info.duration === 'number' && info.duration > 0 && info.duration < 1e7 ? info.duration : null;
+    let choices = findQualities(info.formats, duration);
+    if (info._type === 'playlist') throw new Problem('This link is a list of videos. Paste the link of one video.');
+    if (info.is_live === true) throw new Problem('Live videos cannot be saved yet. Try again when it has ended.');
+    if (file && isVideoFile) {
+      const audio = choices.filter((choice) => choice.id === 'audio');
+      const label = choices.find((choice) => choice.id !== 'audio')?.label ?? 'Original';
+      choices = [fileChoice('best', label), ...audio];
+    }
+    if (choices.length === 0) {
+      throw new Problem(
+        info._has_drm === true ? 'This video is protected, so it cannot be saved.' : 'Pull found no video at this link.',
+      );
+    }
+    const named = typeof info.title === 'string' && !isVideoFile ? info.title : (file?.title ?? '');
+    const title = cleanText(named, 300) || 'Video';
+    const thumbnail = await loadThumbnail(dialer, info.thumbnail, signal);
+    if (signal.aborted) return { status: 'cancelled' };
+    this.checked = { id, link, provider, title, extension: isVideoFile ? file.extension : 'mp4', choices, file: isVideoFile ? file : null };
+    return {
+      status: 'ready',
+      video: {
+        id,
+        title,
+        kind: 'video',
+        durationSeconds: duration,
+        thumbnail,
+        qualities: choices.map(({ id: quality, label, bytes, estimated }) => ({ id: quality, label, bytes, estimated })),
+        notes,
+      },
+    };
   }
 
   start(checkedId: string, quality: QualityId): ActionResult {
@@ -226,6 +250,7 @@ export class Downloads {
       id: randomUUID(),
       created: Date.now(),
       link: checked.link,
+      provider: checked.provider,
       engine,
       title: checked.title,
       name: cleanFileName(checked.title, extension),
@@ -261,15 +286,37 @@ export class Downloads {
     return YES;
   }
 
+  async retry(id: string): Promise<ActionResult> {
+    const item = this.items.get(id);
+    if (item?.server && item.saved.state === 'failed') {
+      if (!(await this.options.confirmRisk({ insecure: null, server: item.server }))) return YES;
+      item.saved.provider = true;
+    }
+    return this.resume(id);
+  }
+
   resume(id: string): ActionResult {
     const item = this.items.get(id);
     if (!item) return no(GONE);
     if (item.saved.state !== 'paused' && item.saved.state !== 'failed') return YES;
     item.attempts = 0;
+    item.server = null;
     Object.assign(item.saved, { error: null, details: null });
     this.setState(item, 'queued');
     this.startNext();
     return YES;
+  }
+
+  async askAgain(id: string): Promise<ActionResult> {
+    const saved = this.items.get(id)?.saved;
+    if (saved?.state !== 'done') return this.again(id);
+    const { protocol, hostname } = new URL(saved.link);
+    const found = await this.riskOf(saved.link).catch(() => null);
+    const insecure = protocol === 'http:' ? hostname : null;
+    const server = found?.server ?? (saved.provider ? hostname : null);
+    if ((insecure || server) && !(await this.options.confirmRisk({ insecure, server }))) return YES;
+    saved.provider = server !== null;
+    return this.again(id);
   }
 
   again(id: string): ActionResult {
@@ -376,6 +423,7 @@ export class Downloads {
       attempts: 0,
       grewAt: 0,
       savedAt: 0,
+      server: null,
     };
     if (saved.state !== 'done') this.fillParts(item);
     this.items.set(saved.id, item);
@@ -399,30 +447,36 @@ export class Downloads {
     };
   }
 
-  private notes(link: string): string[] {
-    const notes: string[] = [];
-    if (link.startsWith('http:')) {
-      notes.push('This link is not encrypted. Others on your network could see or change the file.');
-    }
+  private notes(): string[] {
     const service = syncService(this.options.settings.folder);
-    if (service) notes.push(`Your save folder is synced by ${service}, so downloads are also uploaded there.`);
-    return notes;
+    return service ? [`Your save folder is synced by ${service}, so downloads are also uploaded there.`] : [];
   }
 
-  private async inspect(link: string, signal: AbortSignal): Promise<FoundFile | null> {
+  private dialerFor(provider: boolean): Dialer {
+    return provider ? this.options.dialer.withProvider() : this.options.dialer;
+  }
+
+  private async riskOf(link: string): Promise<Risk | null> {
+    const url = new URL(link);
+    const insecure = url.protocol === 'http:';
+    const server = await this.options.dialer.findProviderServer(url.hostname, Number(url.port || (insecure ? 80 : 443)));
+    return insecure || server ? { insecure: insecure ? url.hostname : null, server } : null;
+  }
+
+  private async inspect(dialer: Dialer, link: string, signal: AbortSignal): Promise<FoundFile | null> {
     try {
-      return await inspectLink(this.options.dialer, link, signal);
+      return await inspectLink(dialer, link, signal);
     } catch (error) {
       if (error instanceof Refusal) throw error;
       return null;
     }
   }
 
-  private async probe(link: string, signal: AbortSignal): Promise<Record<string, unknown>> {
+  private async probe(link: string, provider: boolean, signal: AbortSignal): Promise<Record<string, unknown>> {
     const { workspace, engines, checkRoot } = this.options;
     const work = await workspace.create(checkRoot);
     try {
-      return await engines.video.probe(link, work.tools, work.id, signal);
+      return await engines.video.probe(link, work.tools, work.id, signal, provider);
     } finally {
       await workspace.remove(work.id);
     }
@@ -468,6 +522,7 @@ export class Downloads {
         item.speed = 0;
         const canRetry = item.saved.state === 'reconnecting' || canMove(item.saved.state, 'reconnecting');
         if (!problem.temporary || item.attempts >= MAX_ATTEMPTS || !canRetry) {
+          item.server = problem.server;
           Object.assign(item.saved, { error: problem.message, details: problem.details || null });
           this.setState(item, 'failed');
           this.options.onEnd?.(this.view(item));
@@ -501,6 +556,7 @@ export class Downloads {
         audio: saved.choice.id === 'audio',
         folder: work.folder,
         toolFolder: work.tools,
+        provider: saved.provider ?? false,
       },
       {
         onProgress: (progress) => {
@@ -552,7 +608,7 @@ export class Downloads {
 
   private async compareWithServer(item: Item, signal: AbortSignal): Promise<void> {
     const { saved } = item;
-    const found = await inspectLink(this.options.dialer, saved.link, signal);
+    const found = await inspectLink(this.dialerFor(saved.provider ?? false), saved.link, signal);
     const wasPage = ['html', 'htm', 'xhtml', 'xml', 'json'].includes(saved.extension);
     if (found.type === 'text/html' && !wasPage) {
       throw new Problem('The website sent a page instead of the file. The link may have expired. Copy it again from the website.');

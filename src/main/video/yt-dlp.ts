@@ -102,7 +102,7 @@ export function readLine(line: string): ToolLine | null {
 
 export function problemFrom(result: ToolResult, filter: NetworkFilter, user: string): Problem {
   if (!filter.isRunning) return new Problem(FILTER_STOPPED);
-  const refusal = filter.refusalFor(user);
+  const refusal = filter.refusal(user);
   if (refusal) return refusalProblem(refusal);
   if (result.stopped === 'silent') return new Problem('The website stopped answering. Try again.', { temporary: true });
   if (result.stopped === 'too-much-output') return new Problem('The website sent too much data, so Pull stopped.');
@@ -115,9 +115,9 @@ export class YtDlpEngine implements DownloadEngine {
     private readonly filter: NetworkFilter,
   ) {}
 
-  async probe(link: string, workFolder: string, user: string, signal: AbortSignal): Promise<Record<string, unknown>> {
+  async probe(link: string, workFolder: string, user: string, signal: AbortSignal, provider: boolean): Promise<Record<string, unknown>> {
     await this.toolbox.verify('yt-dlp.exe', 'deno.exe');
-    const proxy = this.filter.addUser(user, false);
+    const proxy = this.filter.addUser(user, { limited: false, provider });
     try {
       const result = await runTool({
         file: this.toolbox.path('yt-dlp.exe'),
@@ -144,7 +144,7 @@ export class YtDlpEngine implements DownloadEngine {
 
   async download(job: EngineJob, events: EngineEvents, signal: AbortSignal): Promise<string> {
     await this.toolbox.verify('yt-dlp.exe', 'deno.exe');
-    const proxy = this.filter.addUser(job.id);
+    const proxy = this.filter.addUser(job.id, { provider: job.provider });
     const files = new Map<string, string>();
     try {
       const result = await runTool({

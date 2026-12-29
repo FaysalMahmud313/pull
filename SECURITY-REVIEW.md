@@ -38,8 +38,9 @@ A row says "Pass, by reading" when no automated test proves it. Those rows are w
 |---|---|---|---|
 | Only `http` and `https`. No user names, control characters or long links | `src/shared/link.ts` | `unit/link`, `ui/security`: checked again in the main process | Pass |
 | This PC and local networks blocked, for every redirect | `src/main/net/address.ts`, `dialer.ts` | `unit/address`, `integration/filter`. `integration/ordinary`: a file that moves to a private address after the check | Pass |
+| Provider servers only after a question, for one download | `dialer.ts`, `downloads.ts`, `services.ts` | `integration/provider`: nothing contacted after a no, answers not shared between downloads, PC and home network blocked after a yes. `ui/control` | Pass |
 | Certificates always verified | `src/main/net/fetch.ts`, used by the file downloader too | `integration/filter`: rejects an unverifiable server | Pass. For yt-dlp by reading: no option to ignore certificates is passed |
-| Warning before plain `http` | `src/main/downloads.ts` | `ui/download` | Pass |
+| Question before every plain `http` link | `src/main/downloads.ts` | `ui/control`, `integration/provider` | Pass |
 | Size, time and redirect limits | `src/main/net/fetch.ts` | `integration/filter`: limits size and time | Pass |
 | Thumbnails loaded and checked in the main process | `src/main/video/thumbnail.ts` | `unit/video`, `ui/download`: thumbnail is local data | Pass |
 

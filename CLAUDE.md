@@ -70,6 +70,7 @@ There is no development web server. Every build loads local files through `app:/
 **Network filter**
 - All yt-dlp, FFmpeg, Deno and file download traffic goes through a proxy inside Pull on `127.0.0.1`, with a random port and a new password on every launch. The password stays off command lines and out of logs.
 - Resolve once, check, then connect to that exact IP. Cover IPv4, IPv6 and IPv4-mapped IPv6.
+- Provider networks (`10/8`, `100.64/10`, `172.16/12`) open only after the user agrees, for one download. This PC, its own networks, `192.168/16` and link-local addresses never open. The main process asks with a Windows dialog, never the page. The same dialog asks before every `http` link.
 - HTTPS passes through undecrypted. No certificate is ever installed.
 - Fail closed: no proxy, no download, no direct connection.
 - A VPN needs nothing special. With a Windows system proxy, send it the checked IP. If that is not possible, stop with a clear message. Never bypass it silently.

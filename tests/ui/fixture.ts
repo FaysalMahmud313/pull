@@ -65,6 +65,14 @@ export const test = base.extend<{ app: ElectronApplication; page: Page; saveFold
       });
       started.push(app);
       const page = await app.firstWindow();
+      await app.evaluate(({ dialog }) => {
+        const state = globalThis as unknown as { asked: unknown[]; answer: number };
+        Object.assign(state, { asked: [], answer: 0 });
+        dialog.showMessageBox = (async (_window: unknown, options: unknown) => {
+          state.asked.push(options);
+          return { response: state.answer, checkboxChecked: false };
+        }) as typeof dialog.showMessageBox;
+      });
       await page.getByRole('heading', { name: 'Pull', exact: true }).waitFor();
       return { app, page };
     });

@@ -7,7 +7,7 @@ export interface TestServer {
   close: () => Promise<void>;
 }
 
-async function listen(server: Server): Promise<TestServer> {
+async function listen(server: Server, host = '127.0.0.1', port = 0): Promise<TestServer> {
   let count = 0;
   const open = new Set<Socket>();
   server.on('connection', (socket: Socket) => {
@@ -16,7 +16,7 @@ async function listen(server: Server): Promise<TestServer> {
     socket.on('error', () => undefined);
     socket.once('close', () => open.delete(socket));
   });
-  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  await new Promise<void>((done) => server.listen(port, host, done));
   return {
     port: (server.address() as AddressInfo).port,
     connections: () => count,
@@ -28,5 +28,5 @@ async function listen(server: Server): Promise<TestServer> {
   };
 }
 
-export const webServer = (listener: RequestListener): Promise<TestServer> => listen(createServer(listener));
+export const webServer = (listener: RequestListener, host?: string, port?: number): Promise<TestServer> => listen(createServer(listener), host, port);
 export const tcpServer = (onSocket: (socket: Socket) => void): Promise<TestServer> => listen(createTcpServer(onSocket));

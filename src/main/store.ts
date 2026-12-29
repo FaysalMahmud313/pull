@@ -33,6 +33,7 @@ export interface SavedDownload {
   error: string | null;
   details: string | null;
   warning: string | null;
+  provider?: boolean;
 }
 
 const isText = (value: unknown, max: number): value is string => typeof value === 'string' && value.length <= max;
@@ -88,7 +89,8 @@ export function readSaved(value: unknown): SavedDownload | null {
     isTextOrNull(s.version, 600) &&
     isTextOrNull(s.error, 500) &&
     isTextOrNull(s.details, 5000) &&
-    isTextOrNull(s.warning, 500);
+    isTextOrNull(s.warning, 500) &&
+    (s.provider === undefined || typeof s.provider === 'boolean');
   return valid ? (value as SavedDownload) : null;
 }
 

@@ -2,7 +2,7 @@
 
 Pull treats every link, web page, title, file name, thumbnail, server response and extension message as possibly hostile.
 
-**Status: version 1.1.** Everything in the table below is built. `SECURITY-REVIEW.md` lists every rule with its code, its test and the result.
+**Status: version 1.2.** Everything in the table below is built. `SECURITY-REVIEW.md` lists every rule with its code, its test and the result.
 
 ## Risks and protections
 
@@ -16,6 +16,7 @@ Pull treats every link, web page, title, file name, thumbnail, server response a
 | The app's packaged code is altered | ASAR integrity check, and loading only from ASAR. | Built |
 | A link hides an extra link or option | Line breaks, control characters, embedded user names and over-long links are rejected. Links go through a tool's input, never its command line. | Built |
 | A link or redirect reaches this PC or the local network | Every tool is told to use Pull's network filter. It resolves once, checks, and connects to that exact IP, again for every redirect. If the filter stops, downloads stop. | Built |
+| A link leads to a private server of your internet provider | Blocked until you agree in a Windows dialog that shows the name and address. The answer covers one download. Your PC and home network stay blocked even then. | Built |
 | Another program uses the network filter | `127.0.0.1` only, random port, new password on every launch, separate user name for each job. | Built |
 | A hostile title or file name escapes the folder | Name cleaning, a final path check, and never overwriting an existing file. Save folders that lead elsewhere through a link are refused. | Built |
 | Cleaning up deletes someone else's files | A job folder is deleted only if a random secret inside it matches Pull's own record. Unknown files are kept and links are never followed. | Built |
@@ -77,7 +78,8 @@ Pull treats every link, web page, title, file name, thumbnail, server response a
 - **Clipboard links.** While "Offer copied links" is on, Pull reads the text you copy once a second to look for links. It skips text that password managers mark as private, but some do not mark it.
 - **"Open" trusts the file type, not the file.** A PDF or document from a stranger can still be harmful to the app that opens it.
 - **If Pull crashes,** its filter stops, so running tools lose their connection. A merge that was already running may finish by itself. The leftovers are removed the next time Pull starts.
-- **Unencrypted `http` links** can be read or changed by others on the network. Pull warns, but allows them.
+- **Unencrypted `http` links** can be read or changed by others on the network. Pull asks every time, but allows them if you agree.
+- **A private server you allow** can send that one download on to other servers in the ranges `10.x`, `100.64.x` and `172.16.x` to `172.31.x`. On an office network, these can be company devices. Only agree if you know the server. Providers that use `192.168.x` stay blocked, because home devices use those addresses.
 - **The proxy password** is passed to the tools in their environment, so it is visible to programs that can inspect Pull's processes under your account. It is not a defence against them.
 - **Pull does not scan for viruses.** It leaves that to Windows.
 - **Electron needs regular updates.** Version 45 is supported until April 2027. Pull does not update itself in version 1, so you must install newer versions.

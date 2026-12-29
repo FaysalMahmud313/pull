@@ -43,8 +43,8 @@ export function registerHandlers(services: Services): void {
     ({ videoId, quality }) => downloads.start(videoId, quality),
   );
   handle(CHANNELS.pauseDownload, byId, ({ id }) => downloads.pause(id));
-  handle(CHANNELS.resumeDownload, byId, ({ id }) => downloads.resume(id));
-  handle(CHANNELS.downloadAgain, byId, ({ id }) => downloads.again(id));
+  handle(CHANNELS.resumeDownload, byId, ({ id }) => downloads.retry(id));
+  handle(CHANNELS.downloadAgain, byId, ({ id }) => downloads.askAgain(id));
   handle(CHANNELS.removeDownload, byId, ({ id }) => downloads.remove(id));
   handle(CHANNELS.recycleFile, byId, ({ id }) => downloads.recycle(id));
   handle(CHANNELS.openFile, byId, ({ id }) => downloads.open(id));

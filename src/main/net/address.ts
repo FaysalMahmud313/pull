@@ -26,6 +26,15 @@ const RESERVED_V6: readonly [string, number][] = [
   ['3fff::', 20],
 ];
 
+const PROVIDER_V4: readonly [string, number][] = [
+  ['10.0.0.0', 8],
+  ['100.64.0.0', 10],
+  ['172.16.0.0', 12],
+];
+
+const provider = new BlockList();
+for (const [network, prefix] of PROVIDER_V4) provider.addSubnet(network, prefix, 'ipv4');
+
 const blocked = new BlockList();
 for (const [network, prefix] of PRIVATE_V4) blocked.addSubnet(network, prefix, 'ipv4');
 for (const [network, prefix] of RESERVED_V6) blocked.addSubnet(network, prefix, 'ipv6');
@@ -77,4 +86,9 @@ export function isPublicAddress(address: string): boolean {
   const family = isIP(normal) === 4 ? 'ipv4' : 'ipv6';
   if (family === 'ipv6' && !globalV6.check(normal, family)) return false;
   return !blocked.check(normal, family) && !ownNetworks().check(normal, family);
+}
+
+export function isProviderAddress(address: string): boolean {
+  const normal = normalizeAddress(address);
+  return normal !== null && isIPv4(normal) && provider.check(normal, 'ipv4') && !ownNetworks().check(normal, 'ipv4');
 }

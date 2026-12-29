@@ -42,7 +42,7 @@ function forwardedHeaders(headers: IncomingMessage['headers']): Record<string, s
 export class NetworkFilter {
   private readonly password = randomBytes(32).toString('hex');
   private readonly sockets = new Set<Duplex>();
-  private readonly users = new Map<string, { refusal: RefusalReason | null; limited: boolean }>();
+  private readonly users = new Map<string, { refusal: Refusal | null; limited: boolean; dialer: Dialer }>();
   readonly throttle = new Throttle();
   private readonly server: Server;
   private port = 0;
@@ -78,9 +78,9 @@ export class NetworkFilter {
     return this.server.listening;
   }
 
-  addUser(user: string, limited = true): string {
+  addUser(user: string, { limited = true, provider = false } = {}): string {
     if (!/^[a-z0-9-]{1,64}$/.test(user)) throw new Error('Invalid filter user');
-    this.users.set(user, { refusal: null, limited });
+    this.users.set(user, { refusal: null, limited, dialer: provider ? this.dialer.withProvider() : this.dialer });
     return `http://${user}:${this.password}@127.0.0.1:${this.port}`;
   }
 
@@ -89,6 +89,10 @@ export class NetworkFilter {
   }
 
   refusalFor(user: string): RefusalReason | null {
+    return this.refusal(user)?.reason ?? null;
+  }
+
+  refusal(user: string): Refusal | null {
     return this.users.get(user)?.refusal ?? null;
   }
 
@@ -108,7 +112,7 @@ export class NetworkFilter {
 
   private remember(user: string, error: unknown): void {
     const known = this.users.get(user);
-    if (error instanceof Refusal && known) known.refusal = error.reason;
+    if (error instanceof Refusal && known) known.refusal = error;
   }
 
   private throttleFor(user: string): Throttle | null {
@@ -123,8 +127,10 @@ export class NetworkFilter {
   }
 
   private async open(user: string, host: string, port: number): Promise<Socket> {
-    const socket = await this.dialer.open(host, port);
-    if (!this.server.listening || !this.users.has(user)) {
+    const known = this.users.get(user);
+    if (!known) throw new Refusal('unreachable');
+    const socket = await known.dialer.open(host, port);
+    if (!this.server.listening || this.users.get(user) !== known) {
       socket.destroy();
       throw new Refusal('unreachable');
     }

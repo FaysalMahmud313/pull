@@ -2,7 +2,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { QualityId, SettingsView } from '../../src/shared/api';
 import type { DownloadState, DownloadView } from '../../src/shared/downloads';
-import { Downloads } from '../../src/main/downloads';
+import { Downloads, type Risk } from '../../src/main/downloads';
 import { Workspace } from '../../src/main/files/workspace';
 import { Dialer, type DialerOptions } from '../../src/main/net/dialer';
 import { NetworkFilter } from '../../src/main/net/filter';
@@ -33,8 +33,9 @@ export async function openPull(base: string, name: string, port: () => number, o
   await Promise.all([mkdir(root, { recursive: true }), mkdir(checkRoot, { recursive: true })]);
   const dialer = new Dialer(
     options.dialer ?? {
-      resolve: async (host) => (host === 'media.test' ? ['127.0.0.1'] : host === 'inside.test' ? ['192.168.0.10'] : []),
+      resolve: async (host) => (host === 'media.test' ? ['127.0.0.1'] : host === 'inside.test' ? ['192.168.0.10'] : host === 'isp.test' ? ['127.0.0.2'] : []),
       isAllowed: (address, target) => address === '127.0.0.1' && target === port(),
+      isProvider: (address, target) => address === '127.0.0.2' && target === port(),
     },
   );
   const filter = new NetworkFilter(dialer);
@@ -47,6 +48,8 @@ export async function openPull(base: string, name: string, port: () => number, o
   const revealed: string[] = [];
   const opened: string[] = [];
   const recycled: string[] = [];
+  const risks: Risk[] = [];
+  const answers: boolean[] = [];
   const ended: DownloadView[] = [];
   const settings = { folder: root, subfolders: true, simultaneous: 3, history: true, ...options };
   const downloads = new Downloads({
@@ -66,6 +69,10 @@ export async function openPull(base: string, name: string, port: () => number, o
     },
     recycle: async (path) => void recycled.push(path),
     confirmRecycle: async () => true,
+    confirmRisk: async (risk) => {
+      risks.push(risk);
+      return answers.shift() ?? true;
+    },
   });
   await downloads.restore();
   const link = (path: string) => `http://media.test:${port()}${path}`;
@@ -94,5 +101,5 @@ export async function openPull(base: string, name: string, port: () => number, o
   };
   const close = () => (closing ??= shut());
   open.add(close);
-  return { root, profile, checkRoot, downloads, filter, workspace, store, settings, history, ended, revealed, opened, recycled, link, view, until, begin, close };
+  return { root, profile, checkRoot, downloads, filter, workspace, store, settings, history, ended, revealed, opened, recycled, risks, answers, link, view, until, begin, close };
 }

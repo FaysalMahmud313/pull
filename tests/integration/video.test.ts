@@ -31,10 +31,10 @@ const setup = (name: string, server: TestServer) => openPull(base, name, () => s
 
 describe.concurrent('real downloads from a local website', () => {
   it('downloads and merges 1080p with honest numbers', async ({ expect }) => {
-    const { root, checkRoot, downloads, history, revealed, until, begin } = await setup('merge', fast);
+    const { root, checkRoot, downloads, history, revealed, risks, until, begin } = await setup('merge', fast);
     const video = await begin('/film.mpd', '1080p');
     expect(video.qualities.map(({ label }) => label)).toEqual(['1080p', '720p', 'Audio only']);
-    expect(video.notes.join()).toContain('not encrypted');
+    expect(risks).toEqual([{ insecure: 'media.test', server: null }]);
     const done = await until('done');
     const file = join(root, 'Videos', done.name);
     const info = await inspectMedia(file);

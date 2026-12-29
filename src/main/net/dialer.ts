@@ -1,11 +1,14 @@
 import { lookup } from 'node:dns/promises';
 import { connect, isIP, type Socket } from 'node:net';
-import { isPublicAddress, normalizeAddress } from './address';
+import { isProviderAddress, isPublicAddress, normalizeAddress } from './address';
 
-export type RefusalReason = 'private-address' | 'port' | 'not-found' | 'unreachable' | 'system-proxy';
+export type RefusalReason = 'private-address' | 'provider-address' | 'port' | 'not-found' | 'unreachable' | 'system-proxy';
 
 export class Refusal extends Error {
-  constructor(readonly reason: RefusalReason) {
+  constructor(
+    readonly reason: RefusalReason,
+    readonly server: string | null = null,
+  ) {
     super(reason);
   }
 }
@@ -15,6 +18,7 @@ export type UpstreamProxy = { host: string; port: number } | 'direct' | 'unsuppo
 export interface DialerOptions {
   resolve?: (host: string) => Promise<string[]>;
   isAllowed?: (address: string, port: number) => boolean;
+  isProvider?: (address: string, port: number) => boolean;
   findUpstream?: (host: string, port: number) => Promise<UpstreamProxy>;
 }
 
@@ -81,12 +85,32 @@ function tunnel(socket: Socket, target: string): Promise<Socket> {
 export class Dialer {
   private readonly resolve: (host: string) => Promise<string[]>;
   private readonly isAllowed: (address: string, port: number) => boolean;
+  private readonly isProvider: (address: string, port: number) => boolean;
   private readonly findUpstream: (host: string, port: number) => Promise<UpstreamProxy>;
 
-  constructor(options: DialerOptions = {}) {
+  constructor(private readonly options: DialerOptions = {}) {
     this.resolve = options.resolve ?? systemLookup;
     this.isAllowed = options.isAllowed ?? isPublicAddress;
+    this.isProvider = options.isProvider ?? isProviderAddress;
     this.findUpstream = options.findUpstream ?? (async () => 'direct');
+  }
+
+  withProvider(): Dialer {
+    return new Dialer({
+      ...this.options,
+      isAllowed: (address, port) => this.isAllowed(address, port) || this.isProvider(address, port),
+      isProvider: () => false,
+    });
+  }
+
+  async findProviderServer(host: string, port: number): Promise<string | null> {
+    try {
+      await this.check(host, port);
+      return null;
+    } catch (error) {
+      if (error instanceof Refusal && error.reason === 'provider-address') return error.server;
+      throw error;
+    }
   }
 
   async open(host: string, port: number): Promise<Socket> {
@@ -135,10 +159,12 @@ export class Dialer {
       }
     }
     if (found.length === 0) throw new Refusal('not-found');
-    return found.map((address) => {
-      const normal = normalizeAddress(address);
-      if (normal === null || !this.isAllowed(normal, port)) throw new Refusal('private-address');
-      return normal;
-    });
+    const addresses = found.map((address) => normalizeAddress(address));
+    const refused = addresses.filter((address) => address === null || !this.isAllowed(address, port));
+    if (refused.length === 0) return addresses as string[];
+    if (refused.every((address) => address !== null && this.isProvider(address, port))) {
+      throw new Refusal('provider-address', name === refused[0] ? name : `${name} (${refused[0]})`);
+    }
+    throw new Refusal('private-address');
   }
 }

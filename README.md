@@ -2,13 +2,13 @@
 
 A download manager for Windows that saves videos and ordinary files, with a simple interface and strict security defaults.
 
-**Version 1.1.0** · Windows 64-bit · No administrator rights needed
+**Version 1.2.0** · Windows 64-bit · No administrator rights needed
 
 ## Installation
 
 ### 1. Install Pull
 
-1. Run **[Pull-Setup-1.1.0.exe](Pull-Setup-1.1.0.exe)** from this folder.
+1. Run **[Pull-Setup-1.2.0.exe](Pull-Setup-1.2.0.exe)** from this folder.
 2. If Windows shows "Windows protected your PC", select **More info**, then **Run anyway**. The warning appears because the installer is not signed. Only continue if the file came from this folder.
 3. Open Pull from the desktop or the Start menu.
 
@@ -56,6 +56,15 @@ In Chrome:
 From Chrome, select the Pull button to send the current page, or right-click a link or video and select **Download with Pull**. Pull opens with the link filled in, and nothing downloads until you confirm.
 
 Files are saved to `Downloads\Pull` by default.
+
+### Private servers and links that are not secure
+
+Pull asks before it uses either of these, every time you check a link:
+
+- **A private server**, such as one run by your internet provider. Continue only if you know the server.
+- **A link that starts with `http`.** It is not encrypted, so others on the network could see or change the download.
+
+The answer applies to that download only. Pull never connects to your own PC or home network, and supports `http` and `https` links, not `ftp`.
 
 ### Limitations
 

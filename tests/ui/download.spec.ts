@@ -13,7 +13,6 @@ test('checks, offers real qualities, downloads and finishes', async ({ page, sit
   await expect(page.getByRole('group', { name: 'Video found' })).toBeVisible({ timeout: 40_000 });
   await expect(page.getByRole('radio', { name: '4K' })).toHaveCount(0);
   await expect(page.getByRole('radio', { name: '1080p' })).toBeChecked();
-  await expect(page.getByRole('alert')).toContainText('not encrypted');
   await page.getByText('720p', { exact: true }).click();
   await page.getByRole('button', { name: 'Download', exact: true }).click();
   await expect(page.getByLabel(FIELD)).toHaveValue('');

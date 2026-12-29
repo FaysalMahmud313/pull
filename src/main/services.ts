@@ -9,7 +9,7 @@ import { APP_NAME } from '../shared/config';
 import type { DownloadView } from '../shared/downloads';
 import { BrowserLink, registerWithChrome } from './browser';
 import { ClipboardWatch } from './clipboard';
-import { Downloads } from './downloads';
+import { Downloads, type Risk } from './downloads';
 import { isInside } from './files/inside';
 import { syncService } from './files/synced';
 import { Workspace } from './files/workspace';
@@ -98,6 +98,7 @@ export class Services {
       open: (path) => shell.openPath(path),
       recycle: (path) => shell.trashItem(path),
       confirmRecycle: (name) => this.confirmRecycle(name),
+      confirmRisk: (risk, signal) => this.confirmRisk(risk, signal),
     });
   }
 
@@ -250,6 +251,27 @@ export class Services {
       this.showWindow();
     });
     notification.show();
+  }
+
+  private async confirmRisk({ insecure, server }: Risk, signal?: AbortSignal): Promise<boolean> {
+    const window = this.getWindow();
+    if (!window || signal?.aborted) return false;
+    const reasons = [
+      server && `${server} is a private server, for example one run by your internet provider. Websites can misuse links like this to reach devices on a private network. Continue only if you know this server.`,
+      insecure && `The connection to ${insecure} is not encrypted. Others on the network could see or change what you download.`,
+    ];
+    const { response } = await dialog.showMessageBox(window, {
+      type: 'warning',
+      title: APP_NAME,
+      message: server ? 'Download from this private server?' : 'This link is not secure. Download anyway?',
+      detail: reasons.filter(Boolean).join('\n\n'),
+      buttons: ['Continue', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+      ...(signal ? { signal } : {}),
+    });
+    return response === 0 && !signal?.aborted;
   }
 
   private async confirmRecycle(name: string): Promise<boolean> {

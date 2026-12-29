@@ -5,6 +5,7 @@ export interface EngineJob {
   audio: boolean;
   folder: string;
   toolFolder: string;
+  provider: boolean;
 }
 
 export interface EngineProgress {

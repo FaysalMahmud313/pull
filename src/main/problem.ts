@@ -1,18 +1,21 @@
-import type { RefusalReason } from './net/dialer';
+import type { Refusal, RefusalReason } from './net/dialer';
 
 interface Extra {
   temporary?: boolean;
   details?: string;
+  server?: string | null;
 }
 
 export class Problem extends Error {
   readonly temporary: boolean;
   readonly details: string;
+  readonly server: string | null;
 
-  constructor(message: string, { temporary = false, details = '' }: Extra = {}) {
+  constructor(message: string, { temporary = false, details = '', server = null }: Extra = {}) {
     super(message);
     this.temporary = temporary;
     this.details = redact(details);
+    this.server = server;
   }
 }
 
@@ -20,12 +23,13 @@ export const FILTER_STOPPED = 'The network protection inside Pull stopped, so do
 
 const REFUSALS: Record<RefusalReason, string> = {
   'private-address': 'This link leads to this PC or your local network, so Pull blocked it.',
+  'provider-address': 'This file is on a private server that you have not allowed yet. Choose Try again to decide.',
   port: 'This link uses a connection type that Pull does not allow.',
   'not-found': 'Pull could not find this website. Check the link and your internet connection.',
   unreachable: 'The website did not answer. Check your internet connection and try again.',
   'system-proxy': 'Pull could not connect safely through your Windows proxy. Check the proxy settings and try again.',
 };
-const LASTING: ReadonlySet<RefusalReason> = new Set<RefusalReason>(['private-address', 'port']);
+const LASTING: ReadonlySet<RefusalReason> = new Set<RefusalReason>(['private-address', 'provider-address', 'port']);
 
 const TEMPORARY = true;
 const PATTERNS: readonly [RegExp, string, boolean?][] = [
@@ -59,8 +63,8 @@ export function redact(text: string): string {
 
 export const explainRefusal = (reason: RefusalReason): string => REFUSALS[reason];
 
-export const refusalProblem = (reason: RefusalReason): Problem =>
-  new Problem(REFUSALS[reason], { temporary: !LASTING.has(reason), details: `Network filter: ${reason}` });
+export const refusalProblem = ({ reason, server }: Refusal): Problem =>
+  new Problem(REFUSALS[reason], { temporary: !LASTING.has(reason), details: `Network filter: ${reason}`, server });
 
 export function errorProblem(errors: string): Problem {
   const relevant = errors

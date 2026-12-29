@@ -23,8 +23,9 @@ export function dialerOptions(session: Session): DialerOptions {
   if (BUILD_KIND === 'test') {
     const testPort = Number(process.env.PULL_TEST_PORT);
     return {
-      resolve: async (host) => (host === 'media.test' ? ['127.0.0.1'] : host === 'inside.test' ? ['192.168.0.10'] : []),
+      resolve: async (host) => (host === 'media.test' ? ['127.0.0.1'] : host === 'inside.test' ? ['192.168.0.10'] : host === 'isp.test' ? ['127.0.0.2'] : []),
       isAllowed: (address, port) => address === '127.0.0.1' && port === testPort,
+      isProvider: (address, port) => address === '127.0.0.2' && port === testPort,
     };
   }
   return { findUpstream: systemUpstream(session) };
