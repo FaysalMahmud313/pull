@@ -1,0 +1,46 @@
+.workbench {
+  display: grid;
+  grid-template-columns: 268px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+}
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 16px;
+  overflow-y: auto;
+  border-right: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.controls p {
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.controls label {
+  display: grid;
+  gap: 6px;
+}
+
+.controls label.check {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+}
+
+.controls input,
+.controls select {
+  accent-color: var(--accent);
+}
+
+.controls select {
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}

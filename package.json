@@ -1,0 +1,43 @@
+{
+  "name": "pull",
+  "version": "1.1.0",
+  "private": true,
+  "description": "A clean, friendly download manager for Windows",
+  "author": "Pull",
+  "type": "module",
+  "main": "out/release/main.cjs",
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@tabler/icons-react": "3.63.0",
+    "@types/node": "24.19.3",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  },
+  "scripts": {
+    "dev": "node scripts/start.mjs",
+    "animation": "node scripts/start.mjs --animation",
+    "typecheck": "tsc",
+    "test:unit": "vitest run tests/unit",
+    "test:ui": "node scripts/build.mjs test && playwright test",
+    "check:release": "node scripts/check-release.mjs",
+    "installer": "node scripts/make-installer.mjs",
+    "check:installer": "node scripts/check-installer.mjs",
+    "test": "npm run typecheck && npm run test:unit && npm run test:integration && npm run test:ui && npm run check:release",
+    "fetch:tools": "node scripts/fetch-tools.mjs",
+    "test:integration": "vitest run tests/integration",
+    "check:real": "vitest run tests/manual --reporter=verbose"
+  },
+  "overrides": {
+    "tar": "8.2.3"
+  }
+}

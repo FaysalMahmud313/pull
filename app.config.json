@@ -1,0 +1,9 @@
+{
+  "name": "Pull",
+  "slug": "pull",
+  "appId": "app.pull.desktop",
+  "extension": {
+    "id": "bljpglajpfdojngjhcchmalmpaflbkop",
+    "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuIPmZCdQEu75x6b+2Za6u1nJgpzzAoeTxqXCDcjQ4aAZnIYtbke58Y1mq4UrRCHtuQr7NZtENeh1jAmevwntlSXsMvUAaWC4xYVv+6fnDmWesLTPLLsMKrf9D/TaRLQt6OVRaA+fhbz1/BE6SlpLzMX2iJwyViOtFNXfk3RFvV8wTSGDWQj7DhQWKoFp4ySsD62uLMKmj/uwMGA0EcndT1EHMTXF3/vgHJgVilwCQiooncG+jaJ0OljGqTpcah1V2XnWrlBlKuYzUleoZIUwA0FHpbBm2H8myQ+brbOnezWOR5F/Gyqn5AIXaHufMllsUqBXvplI/vZd+vkZt9ZhVQIDAQAB"
+  }
+}
